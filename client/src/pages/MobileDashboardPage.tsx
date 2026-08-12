@@ -1,0 +1,76 @@
+import { useAuth } from "@/_core/hooks/useAuth";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { isClientAccountRole } from "@/lib/accountRole";
+import { pickMobileDashboardCompanyId } from "@/lib/mobileDashboardState";
+import { mobilePaths } from "@/lib/mobileNavigation";
+import { trpc } from "@/lib/trpc";
+import { ArrowRight, BarChart3, Bell, Building2, ChevronDown, CircleDollarSign, FileCheck2, FileText, KeyRound, Lightbulb, LogOut, ShieldCheck, UsersRound } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { useLocation } from "wouter";
+
+const statusMeta = {
+  active: { label: "服务已开通", className: "bg-emerald-50 text-emerald-700 ring-emerald-100" },
+  pending: { label: "审核中", className: "bg-amber-50 text-amber-700 ring-amber-100" },
+  rejected: { label: "需补充资料", className: "bg-rose-50 text-rose-700 ring-rose-100" },
+} as const;
+
+export default function MobileDashboardPage() {
+  const auth = useAuth();
+  const [, navigate] = useLocation();
+  const isClientAccount = isClientAccountRole(auth.user?.role);
+  const companiesQuery = trpc.companies.listMine.useQuery(undefined, { enabled: auth.isAuthenticated && isClientAccount });
+  const companies = useMemo(() => companiesQuery.data ?? [], [companiesQuery.data]);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedCompanyId(current => pickMobileDashboardCompanyId(companies, current));
+  }, [companies]);
+
+  const company = companies.find(item => item.id === selectedCompanyId) ?? null;
+  const activeCompanyId = company?.status === "active" ? company.id : null;
+  const recordsQuery = trpc.tax.listRecords.useQuery({ companyId: activeCompanyId ?? 0 }, { enabled: Boolean(activeCompanyId) });
+  const costAdvicesQuery = trpc.tax.listCostAdvices.useQuery({ companyId: activeCompanyId ?? 0 }, { enabled: Boolean(activeCompanyId) });
+  const financialAdvicesQuery = trpc.financialAdvices.listPublished.useQuery({ companyId: activeCompanyId ?? 0 }, { enabled: Boolean(activeCompanyId) });
+
+  if (auth.loading) return <MobileLoading />;
+  if (!auth.isAuthenticated) return <MobileAccess onAuthenticated={auth.refresh} />;
+  if (!isClientAccount) return <MobileBackofficeNotice role={auth.user?.role} onLogout={auth.logout} />;
+
+  const latestRecord = recordsQuery.data?.[0];
+  const latestCostAdvice = costAdvicesQuery.data?.[0];
+  const latestFinancialAdvice = financialAdvicesQuery.data?.[0];
+
+  return <div className="min-h-screen bg-[#f5f7fb] text-slate-950"><main className="mx-auto min-h-screen max-w-[430px] overflow-hidden bg-white pb-24 shadow-[0_0_0_1px_rgba(15,23,42,.04)]"><header className="bg-[#07162f] px-5 pb-7 pt-6 text-white"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><div className="grid h-8 w-8 place-items-center rounded-xl bg-blue-500 shadow-lg shadow-blue-950/30"><Building2 className="h-4 w-4" /></div><div><p className="text-sm font-semibold tracking-tight">企伴 · 移动端</p><p className="text-[10px] text-blue-200">企业服务看板</p></div></div><button type="button" className="rounded-lg p-2 text-slate-300 hover:bg-white/10" onClick={() => void auth.logout()} aria-label="退出登录"><LogOut className="h-4 w-4" /></button></div><div className="mt-7"><p className="text-sm text-blue-200">您好，{auth.user?.name || "企业客户"}</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">企业服务，一手掌握</h1><p className="mt-2 text-xs leading-5 text-slate-300">财税进度、服务建议与企业自助能力，都围绕当前企业安全呈现。</p></div></header>
+    <section className="relative z-10 -mt-3 rounded-t-[1.8rem] bg-white px-5 pt-5"><div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">当前企业</p><span className="flex items-center gap-1 text-[11px] text-emerald-700"><ShieldCheck className="h-3.5 w-3.5" />数据已隔离</span></div>{companiesQuery.isLoading ? <div className="mt-3 h-16 animate-pulse rounded-2xl bg-slate-100" /> : companiesQuery.isError ? <MobileLoadError title="暂时无法读取企业档案" description="请检查网络后重新加载；系统不会展示其他企业的数据。" onRetry={() => void companiesQuery.refetch()} /> : company ? <label className="mt-3 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-700 text-white"><Building2 className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{company.name}</p><p className="mt-0.5 truncate font-mono text-[10px] text-slate-500">{company.creditCode}</p></div><select aria-label="切换企业" className="absolute inset-0 cursor-pointer opacity-0" value={company.id} onChange={event => setSelectedCompanyId(Number(event.target.value))}>{companies.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select><ChevronDown className="h-4 w-4 text-slate-400" /></label> : <EmptyPortfolio />}</section>
+    {company && <><section className="px-5 pb-5 pt-5"><div className="flex items-center justify-between"><Badge className={`border-0 px-2.5 py-1 text-[11px] font-medium ring-1 ${statusMeta[company.status].className}`}>{statusMeta[company.status].label}</Badge><span className="text-[11px] text-slate-400">企业编号 #{company.id}</span></div>{company.status === "active" ? <div className="mt-4 grid grid-cols-3 gap-2"><Metric label="最近申报" value={latestRecord?.period?.slice(5) ? `${latestRecord.period.slice(5)}月` : "—"} icon={FileCheck2} /><Metric label="服务状态" value="已开通" icon={BarChart3} /><Metric label="服务建议" value={financialAdvicesQuery.data?.length?.toString() || "0"} icon={Lightbulb} /></div> : <Card className="mt-4 border-amber-100 bg-amber-50/70"><CardContent className="p-4"><p className="text-sm font-semibold text-amber-900">{company.status === "rejected" ? "企业资料需要补充" : "正在进行企业审核"}</p><p className="mt-1 text-xs leading-5 text-amber-800">{company.status === "rejected" ? company.rejectReason || "请联系服务人员确认需补充的资料。" : "审核通过后将自动开启财税服务与自助服务看板。"}</p></CardContent></Card>}</section>
+    {company.status === "active" && <><MobileSection title="服务动态">{recordsQuery.isError ? <MobileLoadError title="申报记录暂时无法读取" description="服务记录未被替换为空数据，请稍后重试。" onRetry={() => void recordsQuery.refetch()} compact /> : <MobileRow icon={FileText} tone="blue" title={latestRecord ? `${latestRecord.period} · ${latestRecord.taxType}` : "暂无申报记录"} description={latestRecord ? `应纳税额 ${latestRecord.taxPayable === null ? "待核验" : `¥${latestRecord.taxPayable}`}` : "服务人员录入后将在这里同步展示"} />}{costAdvicesQuery.isError ? <MobileLoadError title="成本票建议暂时无法读取" description="请重试以获取当前企业的最新建议。" onRetry={() => void costAdvicesQuery.refetch()} compact /> : <MobileRow icon={CircleDollarSign} tone="amber" title={latestCostAdvice ? `${latestCostAdvice.period} · ${latestCostAdvice.category}` : "暂无成本票建议"} description={latestCostAdvice ? latestCostAdvice.reason : "如有建议，将由服务人员完成核验后同步"} />}</MobileSection><MobileSection title="已审核建议">{financialAdvicesQuery.isError ? <MobileLoadError title="已审核建议暂时无法读取" description="请重试以获取当前企业的服务建议。" onRetry={() => void financialAdvicesQuery.refetch()} compact /> : <MobileRow icon={Bell} tone="emerald" title={latestFinancialAdvice?.title || "暂无已发布建议"} description={latestFinancialAdvice?.content || "代理机构审核发布后，建议会安全展示在这里"} />}</MobileSection><MobileSection title="企业分析结果"><div className="grid grid-cols-2 gap-3"><MobileAction icon={FileCheck2} title="合同结果" description="已生成的风险分析" onClick={() => navigate(mobilePaths.contracts)} /><MobileAction icon={UsersRound} title="员工结果" description="已生成的合同分析" onClick={() => navigate(mobilePaths.employees)} /></div></MobileSection></>}</>}
+    <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-[430px] items-center justify-around border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur"><MobileTab icon={Building2} label="看板" active onClick={() => navigate(mobilePaths.home)} /><MobileTab icon={FileCheck2} label="合同" onClick={() => navigate(mobilePaths.contracts)} /><MobileTab icon={UsersRound} label="员工" onClick={() => navigate(mobilePaths.employees)} /></nav></main></div>;
+}
+
+function MobileAccess({ onAuthenticated }: { onAuthenticated: () => Promise<unknown> }) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
+  const register = trpc.auth.registerWithPassword.useMutation();
+  const login = trpc.auth.loginWithPassword.useMutation();
+  const busy = register.isPending || login.isPending;
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); try { if (mode === "login") await login.mutateAsync({ email, password }); else await register.mutateAsync({ email, displayName, password }); await onAuthenticated(); toast.success(mode === "login" ? "登录成功" : "客户账号已创建"); } catch (error) { toast.error(error instanceof Error ? error.message : "操作未完成，请稍后重试"); } }
+  return <div className="min-h-screen bg-[#07162f] px-5 py-10 text-slate-950"><div className="mx-auto max-w-[390px]"><div className="mb-10 text-white"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-blue-500"><Building2 className="h-5 w-5" /></div><p className="mt-6 text-sm text-blue-200">企伴 · 移动端企业服务</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">把企业服务，装进口袋</h1><p className="mt-3 text-sm leading-6 text-slate-300">登录独立客户账号，安全查看您管理的企业和服务进度。</p></div><Card className="border-0 bg-white shadow-2xl shadow-black/20"><CardContent className="p-5"><div className="mb-5 flex items-center gap-2"><div className="rounded-xl bg-blue-50 p-2 text-blue-700"><KeyRound className="h-4 w-4" /></div><div><p className="font-semibold">{mode === "login" ? "客户账号登录" : "创建客户账号"}</p><p className="text-xs text-slate-500">仅客户账号可访问移动端看板</p></div></div><form className="space-y-4" onSubmit={submit}>{mode === "register" && <div className="space-y-1.5"><Label htmlFor="mobile-display-name">称呼</Label><Input id="mobile-display-name" value={displayName} onChange={event => setDisplayName(event.target.value)} required maxLength={100} placeholder="例如：张女士" /></div>}<div className="space-y-1.5"><Label htmlFor="mobile-email">邮箱</Label><Input id="mobile-email" type="email" value={email} onChange={event => setEmail(event.target.value)} required placeholder="name@example.com" /></div><div className="space-y-1.5"><Label htmlFor="mobile-password">密码</Label><Input id="mobile-password" type="password" value={password} onChange={event => setPassword(event.target.value)} required minLength={mode === "register" ? 10 : 1} placeholder={mode === "register" ? "至少 10 位，含字母和数字" : "请输入密码"} /></div><Button disabled={busy} className="w-full gap-2 bg-blue-700 hover:bg-blue-800">{busy ? "正在处理…" : mode === "login" ? "登录移动端" : "创建账号并进入"}<ArrowRight className="h-4 w-4" /></Button></form><button type="button" className="mt-5 w-full text-center text-sm text-blue-700" onClick={() => setMode(current => current === "login" ? "register" : "login")}>{mode === "login" ? "没有客户账号？立即注册" : "已有客户账号？返回登录"}</button></CardContent></Card></div></div>;
+}
+
+function MobileBackofficeNotice({ role, onLogout }: { role: string | null | undefined; onLogout: () => Promise<void> }) { const label = role === "super_admin" ? "平台超级管理员" : "代理记账机构账号"; return <div className="min-h-screen bg-[#f5f7fb] px-5 py-10"><div className="mx-auto max-w-[390px]"><div className="rounded-[2rem] bg-[#07162f] p-6 text-white"><ShieldCheck className="h-7 w-7 text-blue-300" /><p className="mt-6 text-sm text-blue-200">企伴 · 移动端</p><h1 className="mt-2 text-2xl font-semibold">当前为{label}</h1><p className="mt-3 text-sm leading-6 text-slate-300">移动端仅展示客户企业的只读服务结果。后台账号不会读取客户企业数据，也不会跳转至 PC 后台。</p><button className="mt-7 w-full text-sm text-blue-200" onClick={() => void onLogout()}>退出并使用客户账号登录</button></div></div></div>; }
+
+function Metric({ label, value, icon: Icon }: { label: string; value: string; icon: typeof Building2 }) { return <div className="rounded-2xl bg-slate-50 p-3"><Icon className="h-4 w-4 text-blue-700" /><p className="mt-4 text-lg font-semibold">{value}</p><p className="mt-1 text-[11px] text-slate-500">{label}</p></div>; }
+function MobileSection({ title, children }: { title: string; children: React.ReactNode }) { return <section className="border-t border-slate-100 px-5 py-5"><h2 className="mb-3 text-sm font-semibold">{title}</h2><div className="space-y-3">{children}</div></section>; }
+function MobileRow({ icon: Icon, tone, title, description }: { icon: typeof Building2; tone: "blue" | "amber" | "emerald"; title: string; description: string }) { const color = tone === "amber" ? "bg-amber-50 text-amber-700" : tone === "emerald" ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"; return <div className="flex gap-3 rounded-2xl border border-slate-100 p-3"><div className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${color}`}><Icon className="h-4 w-4" /></div><div className="min-w-0"><p className="text-sm font-medium">{title}</p><p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{description}</p></div></div>; }
+function MobileAction({ icon: Icon, title, description, onClick }: { icon: typeof Building2; title: string; description: string; onClick: () => void }) { return <button type="button" onClick={onClick} className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left transition-colors hover:bg-blue-50"><Icon className="h-4 w-4 text-blue-700" /><p className="mt-4 text-sm font-semibold">{title}</p><p className="mt-1 text-[11px] text-slate-500">{description}</p></button>; }
+function MobileLoadError({ title, description, onRetry, compact = false }: { title: string; description: string; onRetry: () => void; compact?: boolean }) { return <div className={`mt-3 rounded-2xl border border-rose-100 bg-rose-50 ${compact ? "p-3" : "p-4"}`}><p className="text-sm font-semibold text-rose-900">{title}</p><p className="mt-1 text-xs leading-5 text-rose-700">{description}</p><Button variant="outline" size="sm" className="mt-3 border-rose-200 bg-white text-rose-800 hover:bg-rose-100" onClick={onRetry}>重新加载</Button></div>; }
+function MobileTab({ icon: Icon, label, active, onClick }: { icon: typeof Building2; label: string; active?: boolean; onClick?: () => void }) { return <button type="button" onClick={onClick} className={`flex min-w-14 flex-col items-center gap-1 text-[10px] ${active ? "text-blue-700" : "text-slate-400"}`}><Icon className="h-4 w-4" /><span>{label}</span></button>; }
+function EmptyPortfolio() { return <Card className="mt-3 border-dashed border-slate-200"><CardContent className="p-5 text-center"><Building2 className="mx-auto h-6 w-6 text-blue-700" /><p className="mt-3 text-sm font-semibold">还没有企业档案</p><p className="mt-1 text-xs leading-5 text-slate-500">完成企业开通后，移动端将安全展示对应的服务与分析结果。</p></CardContent></Card>; }
+function MobileLoading() { return <div className="grid min-h-screen place-items-center bg-[#07162f]"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-300 border-t-transparent" /></div>; }

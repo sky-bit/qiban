@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1786543373765,
+      "tag": "0000_steady_doctor_octopus",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1786544607787,
+      "tag": "0001_cultured_firestar",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1786547543565,
+      "tag": "0002_tearful_shape",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1786550664089,
+      "tag": "0003_worthless_speedball",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1786554731108,
+      "tag": "0004_round_guardsmen",
+      "breakpoints": true
+    }
+  ]
+}

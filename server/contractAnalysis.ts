@@ -101,7 +101,9 @@ export function normalizeContractAnalysis(value: unknown): ContractAnalysisResul
 async function selectDocumentModel() {
   try {
     const models = await listLLMModels();
-    return models.data.find(model => /gemini.*flash|gemini.*pro/i.test(model.id))?.id;
+    const preferredModelIds = ["gemini-3-flash-preview", "gemini-3.1-pro-preview"];
+    return preferredModelIds.find(modelId => models.data.some(model => model.id === modelId))
+      ?? models.data.find(model => /gemini.*flash|gemini.*pro/i.test(model.id))?.id;
   } catch {
     return undefined;
   }

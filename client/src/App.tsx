@@ -7,11 +7,17 @@ import AdminPage from "./pages/AdminPage";
 import AdminServicePage from "./pages/AdminServicePage";
 import BackofficeLoginPage from "./pages/BackofficeLoginPage";
 import CompanyDashboardPage from "./pages/CompanyDashboardPage";
+import ClientWorkspacePage from "./pages/ClientWorkspacePage";
 import ContractAnalysisPage from "./pages/ContractAnalysisPage";
 import EmployeeManagementPage from "./pages/EmployeeManagementPage";
 import MobileDashboardPage from "./pages/MobileDashboardPage";
 import MobileContractResultsPage from "./pages/MobileContractResultsPage";
 import MobileEmployeeResultsPage from "./pages/MobileEmployeeResultsPage";
+import MobileTaxHistoryPage from "./pages/MobileTaxHistoryPage";
+import TaxHistoryPage from "./pages/TaxHistoryPage";
+import LoanAssessmentPage from "./pages/LoanAssessmentPage";
+import LoanAssessmentAdminPage from "./pages/LoanAssessmentAdminPage";
+import TaxServiceAdminPage from "./pages/TaxServiceAdminPage";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 
@@ -21,12 +27,20 @@ function Router() {
     <Switch>
       <Route path={"/"} component={Home} />
       <Route path={"/admin"} component={AdminPage} />
+      <Route path={"/admin/companies"} component={AdminPage} />
+      <Route path={"/admin/tax-services"} component={TaxServiceAdminPage} />
+      <Route path={"/admin/agencies"} component={AdminPage} />
       <Route path={"/admin/services"} component={AdminServicePage} />
+      <Route path={"/admin/loan-assessments"} component={LoanAssessmentAdminPage} />
       <Route path={"/backoffice/login"} component={BackofficeLoginPage} />
       <Route path={"/companies/:companyId"} component={CompanyDashboardPage} />
+      <Route path={"/workspace"} component={ClientWorkspacePage} />
+      <Route path={"/companies/:companyId/tax-history"} component={TaxHistoryPage} />
+      <Route path={"/companies/:companyId/loan-assessment"} component={LoanAssessmentPage} />
       <Route path={"/contracts"} component={ContractAnalysisPage} />
       <Route path={"/employees"} component={EmployeeManagementPage} />
       <Route path={"/m"} component={MobileDashboardPage} />
+      <Route path={"/m/tax-history"} component={MobileTaxHistoryPage} />
       <Route path={"/m/contracts"} component={MobileContractResultsPage} />
       <Route path={"/m/employees"} component={MobileEmployeeResultsPage} />
       <Route path={"/404"} component={NotFound} />

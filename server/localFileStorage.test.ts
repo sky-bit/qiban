@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   detectLicenseMediaType,
   persistLocalBusinessLicense,
+  persistLocalLoanAssessment,
   persistLocalTaxDeclaration,
   readLocalBusinessLicense,
   removeLocalBusinessLicense,
@@ -67,6 +68,14 @@ describe("local business-license storage", () => {
     const content = Buffer.from("%PDF-1.7\nmonthly declaration");
     const persisted = await persistLocalTaxDeclaration({ fileId: randomUUID(), declaredMediaType: "application/pdf", content, rootDirectory });
     expect(persisted.storageKey).toMatch(/^declarations\/[0-9a-f-]{36}\.pdf$/);
+    await expect(readLocalBusinessLicense(persisted.storageKey, rootDirectory)).resolves.toEqual(content);
+  });
+
+  it("stores a loan-assessment return file under its own private namespace", async () => {
+    const rootDirectory = await createTemporaryRoot();
+    const content = Buffer.from("%PDF-1.7\nloan assessment return");
+    const persisted = await persistLocalLoanAssessment({ fileId: randomUUID(), declaredMediaType: "application/pdf", content, rootDirectory });
+    expect(persisted.storageKey).toMatch(/^loan-assessments\/[0-9a-f-]{36}\.pdf$/);
     await expect(readLocalBusinessLicense(persisted.storageKey, rootDirectory)).resolves.toEqual(content);
   });
 });

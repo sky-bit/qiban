@@ -174,4 +174,99 @@
       max-width: 1280px; /* Standard content width */
     }
   }
+
+  .client-shell {
+    min-height: 100vh;
+    color: #172033;
+    background:
+      radial-gradient(circle at 10% -10%, rgb(219 234 254 / 0.72), transparent 25rem),
+      radial-gradient(circle at 95% 7%, rgb(224 231 255 / 0.7), transparent 23rem),
+      #f7f9fc;
+  }
+
+  .client-topbar {
+    border-bottom: 1px solid rgb(226 232 240 / 0.9);
+    background: rgb(255 255 255 / 0.88);
+    box-shadow: 0 1px 0 rgb(15 23 42 / 0.02);
+    backdrop-filter: blur(16px);
+  }
+
+  .client-main {
+    position: relative;
+    width: min(100% - 3rem, 80rem);
+    margin-inline: auto;
+    padding-block: 2.5rem 4rem;
+  }
+
+  .client-hero {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgb(148 163 184 / 0.16);
+    background:
+      linear-gradient(125deg, rgb(2 6 23) 0%, rgb(12 32 74) 60%, rgb(21 51 104) 100%);
+    box-shadow: 0 24px 60px -32px rgb(15 23 42 / 0.65);
+  }
+
+  .client-hero::before {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    content: "";
+    opacity: 0.32;
+    background-image: linear-gradient(rgb(191 219 254 / 0.18) 1px, transparent 1px), linear-gradient(90deg, rgb(191 219 254 / 0.18) 1px, transparent 1px);
+    background-size: 2rem 2rem;
+    mask-image: linear-gradient(90deg, transparent, black 40%, black 75%, transparent);
+  }
+
+  .client-hero > * { position: relative; }
+
+  .client-context-bar {
+    border-color: rgb(191 219 254 / 0.85);
+    background: linear-gradient(90deg, rgb(239 246 255 / 0.9), rgb(255 255 255 / 0.95));
+    box-shadow: 0 12px 24px -22px rgb(30 64 175 / 0.45);
+  }
+
+  .client-enterprise-card,
+  .client-metric-card,
+  .client-service-card,
+  .client-work-card {
+    border-color: rgb(226 232 240 / 0.95);
+    background: rgb(255 255 255 / 0.94);
+    box-shadow: 0 14px 30px -25px rgb(15 23 42 / 0.34);
+  }
+
+  .client-enterprise-card {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .client-enterprise-card::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    content: "";
+    background: linear-gradient(#2563eb, #38bdf8);
+    opacity: 0;
+    transition: opacity 180ms ease;
+  }
+
+  .client-enterprise-card:hover::before { opacity: 1; }
+  .client-enterprise-card:hover { transform: translateY(-2px); box-shadow: 0 22px 36px -27px rgb(15 23 42 / 0.48); }
+
+  .client-action-strip {
+    overflow: hidden;
+    border-color: rgb(219 234 254 / 0.95);
+    background: linear-gradient(90deg, rgb(239 246 255 / 0.9), rgb(255 255 255 / 0.96));
+    box-shadow: 0 14px 28px -26px rgb(30 64 175 / 0.5);
+  }
+
+  .client-action-strip + .client-action-strip {
+    border-color: rgb(224 231 255 / 0.95);
+    background: linear-gradient(90deg, rgb(238 242 255 / 0.92), rgb(255 255 255 / 0.96));
+  }
+
+  .client-empty {
+    border-color: rgb(203 213 225 / 0.9);
+    background: linear-gradient(135deg, rgb(248 250 252), rgb(255 255 255));
+  }
 }

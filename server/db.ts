@@ -1,7 +1,7 @@
 import { and, desc, eq, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/mysql2";
-import { agencies, backofficeAccounts, businessContracts, companies, contractAnalyses, costAdvices, declarationAnalyses, declarationFiles, employeeContractAnalyses, employeeContracts, employees, financialAdvices, InsertUploadedFile, InsertUser, localAccounts, taxRecords, uploadedFiles, users } from "../drizzle/schema";
+import { agencies, backofficeAccounts, businessContracts, companies, contractAnalyses, costAdvices, declarationAnalyses, declarationFiles, employeeContractAnalyses, employeeContracts, employees, financialAdvices, InsertUploadedFile, InsertUser, loanAssessmentEvents, localAccounts, taxRecords, uploadedFiles, users } from "../drizzle/schema";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -305,6 +305,44 @@ export async function getUploadedFileAccessibleToUser(
     .limit(1);
 
   return result[0]?.file;
+}
+
+export async function createLoanAssessmentEvent(input: {
+  companyId: number;
+  userId: number;
+  provider: "enterprise_credit" | "personal_credit" | "jellyfish_report";
+  eventType: "query_opened" | "file_returned";
+  fileId?: string;
+}) {
+  await assertClientActiveCompanyAccess(input.userId, input.companyId);
+  const db = await databaseProvider.getDb();
+  if (!db) throw new Error("数据库不可用，无法保存贷款评估记录");
+  if (input.fileId) {
+    const file = await db.select({ id: uploadedFiles.id }).from(uploadedFiles).where(and(eq(uploadedFiles.id, input.fileId), eq(uploadedFiles.companyId, input.companyId), eq(uploadedFiles.ownerUserId, input.userId), eq(uploadedFiles.category, "loan_assessment"))).limit(1);
+    if (!file[0]) throw new Error("回传文件不存在或不属于当前企业");
+  }
+  await db.insert(loanAssessmentEvents).values({ ...input, consentVersion: "loan-assessment-v1", fileId: input.fileId || null });
+}
+
+export async function listLoanAssessmentEventsForCompany(companyId: number, userId: number) {
+  await assertClientActiveCompanyAccess(userId, companyId);
+  const db = await databaseProvider.getDb();
+  if (!db) throw new Error("数据库不可用，无法读取贷款评估记录");
+  return db.select({ event: loanAssessmentEvents, file: uploadedFiles }).from(loanAssessmentEvents).leftJoin(uploadedFiles, eq(uploadedFiles.id, loanAssessmentEvents.fileId)).where(eq(loanAssessmentEvents.companyId, companyId)).orderBy(desc(loanAssessmentEvents.createdAt));
+}
+
+export async function listLoanAssessmentEventsForPlatform(companyId?: number) {
+  const db = await databaseProvider.getDb();
+  if (!db) throw new Error("数据库不可用，无法读取贷款评估审计记录");
+  const query = db.select({ event: loanAssessmentEvents, company: companies, user: users, file: uploadedFiles }).from(loanAssessmentEvents).innerJoin(companies, eq(companies.id, loanAssessmentEvents.companyId)).innerJoin(users, eq(users.id, loanAssessmentEvents.userId)).leftJoin(uploadedFiles, eq(uploadedFiles.id, loanAssessmentEvents.fileId));
+  return (companyId ? query.where(eq(loanAssessmentEvents.companyId, companyId)) : query).orderBy(desc(loanAssessmentEvents.createdAt));
+}
+
+export async function getLoanAssessmentFileAccessible(fileId: string, userId: number, isSuperAdmin: boolean) {
+  const db = await databaseProvider.getDb();
+  if (!db) throw new Error("数据库不可用，无法读取贷款评估回传文件");
+  if (isSuperAdmin) return (await db.select().from(uploadedFiles).where(and(eq(uploadedFiles.id, fileId), eq(uploadedFiles.category, "loan_assessment"))).limit(1))[0];
+  return (await db.select({ file: uploadedFiles }).from(uploadedFiles).innerJoin(companies, eq(companies.id, uploadedFiles.companyId)).where(and(eq(uploadedFiles.id, fileId), eq(uploadedFiles.category, "loan_assessment"), eq(companies.ownerUserId, userId))).limit(1))[0]?.file;
 }
 
 export async function createCompanyApplication(input: {
@@ -798,6 +836,41 @@ export async function listPublishedFinancialAdvices(companyId: number, userId: n
   const db = await databaseProvider.getDb();
   if (!db) throw new Error("数据库不可用，无法读取财税建议");
   return db.select().from(financialAdvices).where(and(eq(financialAdvices.companyId, companyId), eq(financialAdvices.status, "published"))).orderBy(desc(financialAdvices.publishedAt));
+}
+
+/**
+ * Groups every published agency review by its source declaration file. The
+ * declaration_files table is deliberately the immutable monthly upload record:
+ * a company can have several files and several published advices in one period.
+ */
+export async function listPublishedTaxServiceHistory(companyId: number, userId: number, isAdmin: boolean) {
+  const company = await getCompanyAccessibleToUser(companyId, userId, isAdmin);
+  if (!company) throw new Error("未找到可访问的企业档案");
+  const db = await databaseProvider.getDb();
+  if (!db) throw new Error("数据库不可用，无法读取财税服务历史");
+  const rows = await db
+    .select({ declaration: declarationFiles, analysis: declarationAnalyses, advice: financialAdvices })
+    .from(financialAdvices)
+    .innerJoin(declarationFiles, eq(declarationFiles.id, financialAdvices.declarationFileId))
+    .leftJoin(declarationAnalyses, eq(declarationAnalyses.declarationFileId, declarationFiles.id))
+    .where(and(eq(financialAdvices.companyId, companyId), eq(financialAdvices.status, "published"), eq(declarationFiles.companyId, companyId)))
+    .orderBy(desc(declarationFiles.period), desc(financialAdvices.publishedAt));
+
+  const grouped = new Map<number, { declaration: typeof declarationFiles.$inferSelect; analysis: typeof declarationAnalyses.$inferSelect | null; advices: Array<typeof financialAdvices.$inferSelect> }>();
+  for (const row of rows) {
+    const existing = grouped.get(row.declaration.id);
+    if (existing) {
+      existing.advices.push(row.advice);
+    } else {
+      grouped.set(row.declaration.id, { declaration: row.declaration, analysis: row.analysis, advices: [row.advice] });
+    }
+  }
+  return Array.from(grouped.values());
+}
+
+export async function getPublishedTaxServiceHistoryDetail(companyId: number, declarationFileId: number, userId: number, isAdmin: boolean) {
+  const history = await listPublishedTaxServiceHistory(companyId, userId, isAdmin);
+  return history.find(item => item.declaration.id === declarationFileId);
 }
 
 export async function getDeclarationDocumentAccessibleToUser(fileId: string, userId: number, isAdmin: boolean) {

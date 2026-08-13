@@ -7,6 +7,7 @@ import {
   persistLocalBusinessContract,
   persistLocalBusinessLicense,
   persistLocalEmployeeContract,
+  persistLocalLoanAssessment,
   persistLocalTaxDeclaration,
   readLocalBusinessLicense,
   removeLocalBusinessLicense,
@@ -30,6 +31,12 @@ function decodeFileNameHeader(value: string | undefined): string | undefined {
   } catch {
     return value;
   }
+}
+
+function getRequestedCompanyId(req: Request): number | null {
+  const raw = Array.isArray(req.query.companyId) ? req.query.companyId[0] : req.query.companyId;
+  const companyId = Number(raw);
+  return Number.isSafeInteger(companyId) && companyId > 0 ? companyId : null;
 }
 
 async function getAuthenticatedUser(req: Request, res: Response) {
@@ -216,7 +223,7 @@ export function registerLocalFileRoutes(app: Express): void {
           content: req.body,
         });
         await db.createUploadedFile({ id: fileId, ownerUserId: user.id, companyId, category: "business_contract", storageKey: persisted.storageKey, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, sha256: persisted.sha256 });
-        res.status(201).json({ file: { id: fileId, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, url: `/api/files/${fileId}` } });
+        res.status(201).json({ file: { id: fileId, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, url: `/api/files/${fileId}?companyId=${companyId}` } });
       } catch (error) {
         if (persisted) await removeLocalBusinessLicense(persisted.storageKey).catch(() => undefined);
         const message = error instanceof Error ? error.message : "业务合同保存失败";
@@ -255,11 +262,45 @@ export function registerLocalFileRoutes(app: Express): void {
           content: req.body,
         });
         await db.createUploadedFile({ id: fileId, ownerUserId: user.id, companyId, category: "employee_contract", storageKey: persisted.storageKey, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, sha256: persisted.sha256 });
-        res.status(201).json({ file: { id: fileId, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, url: `/api/files/${fileId}` } });
+        res.status(201).json({ file: { id: fileId, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, url: `/api/files/${fileId}?companyId=${companyId}` } });
       } catch (error) {
         if (persisted) await removeLocalBusinessLicense(persisted.storageKey).catch(() => undefined);
         const message = error instanceof Error ? error.message : "员工合同保存失败";
         res.status(400).json({ error: "EMPLOYEE_CONTRACT_UPLOAD_FAILED", message });
+      }
+    },
+  );
+
+  app.put(
+    "/api/files/loan-assessments",
+    (req, res, next) => {
+      const mediaType = getSingleHeaderValue(req.headers["content-type"]);
+      if (!mediaType || !ACCEPTED_UPLOAD_TYPES.has(mediaType.split(";", 1)[0].trim().toLowerCase())) {
+        res.status(415).json({ error: "UNSUPPORTED_MEDIA_TYPE", message: "仅支持 JPG、PNG 或 PDF 格式的贷款评估回传文件" });
+        return;
+      }
+      next();
+    },
+    express.raw({ type: () => true, limit: MAX_LICENSE_FILE_BYTES }),
+    async (req, res) => {
+      const user = await getAuthenticatedUser(req, res);
+      if (!user) return;
+      if (!Buffer.isBuffer(req.body)) {
+        res.status(400).json({ error: "INVALID_FILE", message: "未接收到有效的贷款评估回传文件" });
+        return;
+      }
+      const companyId = await getClientCompanyId(req, res, user);
+      if (!companyId) return;
+      const fileId = randomUUID();
+      let persisted: Awaited<ReturnType<typeof persistLocalLoanAssessment>> | undefined;
+      try {
+        persisted = await persistLocalLoanAssessment({ fileId, originalFileName: decodeFileNameHeader(getSingleHeaderValue(req.headers["x-file-name"])), declaredMediaType: getSingleHeaderValue(req.headers["content-type"])?.split(";", 1)[0].trim(), content: req.body });
+        await db.createUploadedFile({ id: fileId, ownerUserId: user.id, companyId, category: "loan_assessment", storageKey: persisted.storageKey, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, sha256: persisted.sha256 });
+        res.status(201).json({ file: { id: fileId, originalFileName: persisted.originalFileName, mediaType: persisted.mediaType, sizeBytes: persisted.sizeBytes, url: `/api/files/${fileId}?companyId=${companyId}` } });
+      } catch (error) {
+        if (persisted) await removeLocalBusinessLicense(persisted.storageKey).catch(() => undefined);
+        const message = error instanceof Error ? error.message : "贷款评估回传文件保存失败";
+        res.status(400).json({ error: "LOAN_ASSESSMENT_UPLOAD_FAILED", message });
       }
     },
   );
@@ -270,7 +311,27 @@ export function registerLocalFileRoutes(app: Express): void {
 
     try {
       const candidate = await db.getUploadedFileById(req.params.fileId);
-      const file = candidate?.category === "tax_declaration"
+      const isClientCompanyFile = user.role === "client" && (candidate?.category === "business_contract" || candidate?.category === "employee_contract" || candidate?.category === "loan_assessment");
+      if (isClientCompanyFile) {
+        const requestedCompanyId = getRequestedCompanyId(req);
+        if (!requestedCompanyId) {
+          res.status(400).json({ error: "COMPANY_REQUIRED", message: "请指定当前企业后再读取私有文件" });
+          return;
+        }
+        try {
+          await db.assertClientActiveCompanyAccess(user.id, requestedCompanyId);
+        } catch {
+          res.status(404).json({ error: "NOT_FOUND", message: "未找到可访问的私有文件" });
+          return;
+        }
+        if (candidate?.companyId !== requestedCompanyId) {
+          res.status(404).json({ error: "NOT_FOUND", message: "未找到可访问的私有文件" });
+          return;
+        }
+      }
+      const file = candidate?.category === "loan_assessment"
+        ? await db.getLoanAssessmentFileAccessible(req.params.fileId, user.id, user.role === "super_admin")
+        : candidate?.category === "tax_declaration"
         ? await db.getDeclarationDocumentAccessibleToUser(req.params.fileId, user.id, user.role === "agency_operator")
         : candidate?.category === "business_contract" || candidate?.category === "employee_contract"
           ? await db.getUploadedFileAccessibleToUser(req.params.fileId, user.id, false)

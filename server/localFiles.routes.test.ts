@@ -75,6 +75,8 @@ describe("local file HTTP routes", () => {
 
     expect(businessResponse.status).toBe(201);
     expect(employeeResponse.status).toBe(201);
+    await expect(businessResponse.json()).resolves.toMatchObject({ file: { url: expect.stringContaining("?companyId=44") } });
+    await expect(employeeResponse.json()).resolves.toMatchObject({ file: { url: expect.stringContaining("?companyId=44") } });
     expect(createMetadata).toHaveBeenCalledWith(expect.objectContaining({ ownerUserId: 16, companyId: 44, category: "business_contract" }));
     expect(createMetadata).toHaveBeenCalledWith(expect.objectContaining({ ownerUserId: 16, companyId: 44, category: "employee_contract" }));
   });
@@ -138,6 +140,46 @@ describe("local file HTTP routes", () => {
 
     expect(response.status).toBe(404);
     expect(ownerAccess).toHaveBeenCalledWith(fileId, 16, false);
+  });
+
+  it("requires a client company context before serving a company-scoped contract", async () => {
+    const baseUrl = await startApp();
+    const fileId = "c9d76ab8-a5e3-4e2f-81a5-8a4a5ad56e15";
+    vi.spyOn(sdk, "authenticateRequest").mockResolvedValue({ id: 77, role: "client" } as never);
+    vi.spyOn(db, "getUploadedFileById").mockResolvedValue({ id: fileId, companyId: 44, category: "business_contract" } as never);
+
+    const response = await fetch(`${baseUrl}/api/files/${fileId}`);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: "COMPANY_REQUIRED" });
+  });
+
+  it("rejects a client request that supplies another active company context", async () => {
+    const baseUrl = await startApp();
+    const fileId = "b9d76ab8-a5e3-4e2f-81a5-8a4a5ad56e15";
+    vi.spyOn(sdk, "authenticateRequest").mockResolvedValue({ id: 77, role: "client" } as never);
+    vi.spyOn(db, "getUploadedFileById").mockResolvedValue({ id: fileId, companyId: 44, category: "business_contract" } as never);
+    const companyAccess = vi.spyOn(db, "assertClientActiveCompanyAccess").mockResolvedValue({ id: 45 } as never);
+
+    const response = await fetch(`${baseUrl}/api/files/${fileId}?companyId=45`);
+
+    expect(response.status).toBe(404);
+    expect(companyAccess).toHaveBeenCalledWith(77, 45);
+  });
+
+  it("serves a company contract when the client supplies its owning active company", async () => {
+    const baseUrl = await startApp();
+    const fileId = "a9d76ab8-a5e3-4e2f-81a5-8a4a5ad56e15";
+    const persisted = await persistLocalBusinessContract({ fileId, declaredMediaType: "image/png", originalFileName: "隔离合同.png", content: png, rootDirectory: uploadRoot });
+    vi.spyOn(sdk, "authenticateRequest").mockResolvedValue({ id: 77, role: "client" } as never);
+    vi.spyOn(db, "getUploadedFileById").mockResolvedValue({ id: fileId, companyId: 44, category: "business_contract" } as never);
+    vi.spyOn(db, "assertClientActiveCompanyAccess").mockResolvedValue({ id: 44 } as never);
+    const ownerAccess = vi.spyOn(db, "getUploadedFileAccessibleToUser").mockResolvedValue({ id: fileId, ...persisted } as never);
+
+    const response = await fetch(`${baseUrl}/api/files/${fileId}?companyId=44`);
+
+    expect(response.status).toBe(200);
+    expect(ownerAccess).toHaveBeenCalledWith(fileId, 77, false);
   });
 
   it("serves a declaration file to the owning enterprise only after the company-scoped check succeeds", async () => {

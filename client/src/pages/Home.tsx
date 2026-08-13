@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { startLogin } from "@/const";
 import { isClientAccountRole } from "@/lib/accountRole";
+import { clientWorkspaceTabs, type ClientWorkspaceTabId } from "@/lib/clientWorkspaceTabs";
 import { trpc } from "@/lib/trpc";
 import {
   ArrowRight,
@@ -313,6 +314,14 @@ export default function Home() {
   const managementPath = user?.role === "agency_operator" ? "/admin/services" : "/admin";
   const companiesQuery = trpc.companies.listMine.useQuery(undefined, { enabled: isAuthenticated && isClientAccount });
   const companies = useMemo(() => companiesQuery.data ?? [], [companiesQuery.data]);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(null);
+  const [workspaceTab, setWorkspaceTab] = useState<ClientWorkspaceTabId>("overview");
+  const activeCompanies = useMemo(() => companies.filter(company => company.status === "active"), [companies]);
+
+  useEffect(() => {
+    if (!selectedCompanyId && activeCompanies[0]) setSelectedCompanyId(activeCompanies[0].id);
+    if (selectedCompanyId && !activeCompanies.some(company => company.id === selectedCompanyId)) setSelectedCompanyId(activeCompanies[0]?.id ?? null);
+  }, [activeCompanies, selectedCompanyId]);
 
   if (loading) {
     return <div className="grid min-h-screen place-items-center bg-[#f7f9fc]"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-700 border-t-transparent" /></div>;
@@ -320,11 +329,11 @@ export default function Home() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen overflow-hidden bg-[#f7f9fc] text-slate-950">
-        <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-8">
+      <div className="client-shell overflow-hidden">
+        <header className="client-topbar"><div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5 lg:px-8">
           <Brand />
           <div className="flex items-center gap-2"><Button variant="ghost" className="text-slate-600" onClick={() => navigate("/backoffice/login")}>后台管理登录</Button><Button variant="outline" className="border-slate-200 bg-white" onClick={() => setPasswordDialogOpen(true)}>客户登录 / 注册</Button></div>
-        </header>
+        </div></header>
         <main className="mx-auto grid max-w-7xl gap-12 px-6 pb-16 pt-12 lg:grid-cols-[1.1fr_.9fr] lg:px-8 lg:pb-24 lg:pt-20">
           <section className="relative z-10 max-w-2xl">
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 shadow-sm"><Sparkles className="h-3.5 w-3.5" />企业财税服务协作平台</div>
@@ -344,14 +353,15 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f9fc] text-slate-950">
-      <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur"><div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-8"><Brand /><div className="flex items-center gap-3">{user?.role === "client" && <><Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/contracts")}><FileSearch className="h-4 w-4" /><span className="hidden md:inline">合同分析</span></Button><Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/employees")}><UsersRound className="h-4 w-4" /><span className="hidden lg:inline">员工管理</span></Button></>}{user?.role === "super_admin" && <Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/admin")}><LayoutPanelTop className="h-4 w-4" /><span className="hidden sm:inline">平台管理中心</span></Button>}{user?.role === "agency_operator" && <Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/admin/services")}><LayoutPanelTop className="h-4 w-4" /><span className="hidden sm:inline">机构工作台</span></Button>}<div className="hidden text-right sm:block"><p className="text-sm font-medium">{user?.name || "企伴用户"}</p><p className="text-xs text-slate-500">{user?.role === "super_admin" ? "平台超级管理员" : user?.role === "agency_operator" ? "代理记账机构账号" : "企业客户账号"}</p></div><Button size="sm" variant="ghost" className="gap-2 text-slate-600" onClick={logout}><LogOut className="h-4 w-4" /><span className="hidden sm:inline">退出</span></Button></div></div></header>
-      <main className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-        <section className="flex flex-col gap-5 rounded-[1.75rem] bg-slate-950 px-6 py-8 text-white shadow-xl sm:flex-row sm:items-end sm:justify-between sm:px-9">
+    <div className="client-shell">
+      <header className="client-topbar"><div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-8"><Brand /><div className="flex items-center gap-3">{user?.role === "client" && <><Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/contracts")}><FileSearch className="h-4 w-4" /><span className="hidden md:inline">合同分析</span></Button><Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/employees")}><UsersRound className="h-4 w-4" /><span className="hidden lg:inline">员工管理</span></Button></>}{user?.role === "super_admin" && <Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/admin")}><LayoutPanelTop className="h-4 w-4" /><span className="hidden sm:inline">平台管理中心</span></Button>}{user?.role === "agency_operator" && <Button size="sm" variant="outline" className="gap-2 border-slate-200 bg-white" onClick={() => navigate("/admin/services")}><LayoutPanelTop className="h-4 w-4" /><span className="hidden sm:inline">机构工作台</span></Button>}<div className="hidden text-right sm:block"><p className="text-sm font-medium">{user?.name || "企伴用户"}</p><p className="text-xs text-slate-500">{user?.role === "super_admin" ? "平台超级管理员" : user?.role === "agency_operator" ? "代理记账机构账号" : "企业客户账号"}</p></div><Button size="sm" variant="ghost" className="gap-2 text-slate-600" onClick={logout}><LogOut className="h-4 w-4" /><span className="hidden sm:inline">退出</span></Button></div></div></header>
+      <main className="client-main">
+        {isClientAccount && <div className="mb-4 flex justify-end"><Button variant="outline" className="border-blue-200 bg-white text-blue-800 hover:bg-blue-50" onClick={() => navigate("/workspace")}>我的企业工作台</Button></div>}
+        <section className="client-hero flex flex-col gap-5 rounded-[1.75rem] px-6 py-8 text-white sm:flex-row sm:items-end sm:justify-between sm:px-9">
           <div><p className="text-sm font-medium text-blue-200">企业服务中心</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">你好，{user?.name || "企伴用户"}</h1><p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">在这里登记企业主体、查看审核状态，并在开通后获取对应企业的财税服务信息。</p></div><Button className="gap-2 bg-white text-slate-950 hover:bg-blue-50" onClick={() => isClientAccount ? setDialogOpen(true) : navigate(managementPath)}>{isClientAccount ? <><Plus className="h-4 w-4" />添加新企业</> : <><LayoutPanelTop className="h-4 w-4" />前往管理后台</>}</Button>
         </section>
         {isClientAccount ? <section className="mt-10"><div className="mb-5 flex items-end justify-between"><div><p className="text-sm font-medium text-blue-700">我的企业</p><h2 className="mt-1 text-2xl font-semibold tracking-tight">企业开通进度</h2></div>{companies.length > 0 && <p className="text-sm text-slate-500">共 {companies.length} 家企业</p>}</div>
-          {companiesQuery.isLoading ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[1,2,3].map(item => <div key={item} className="h-52 animate-pulse rounded-2xl bg-white" />)}</div> : companiesQuery.isError ? <Card className="border-rose-100 bg-rose-50/50"><CardContent className="flex flex-col items-start gap-3 p-6"><p className="font-medium text-rose-900">暂时无法读取企业档案</p><p className="text-sm text-rose-700">请稍后重试；若问题持续，请联系平台服务人员。</p><Button variant="outline" onClick={() => companiesQuery.refetch()}>重新加载</Button></CardContent></Card> : companies.length === 0 ? <EmptyCompanies onAdd={() => setDialogOpen(true)} /> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{companies.map(company => { const meta = statusMeta[company.status]; return <Card key={company.id} className="border-slate-200 bg-white transition-shadow hover:shadow-lg"><CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><Building2 className="h-5 w-5" /></div><Badge variant="outline" className={meta.className}>{meta.label}</Badge></div><CardTitle className="mt-3 line-clamp-1 text-lg">{company.name}</CardTitle><CardDescription className="font-mono text-xs">{company.creditCode}</CardDescription></CardHeader><CardContent><Separator className="mb-4" /><p className="text-sm text-slate-600">{company.status === "active" ? "服务已开通，可进入驾驶舱查看财税服务信息。" : company.status === "rejected" ? company.rejectReason || "资料需要补充，请联系服务人员了解处理方式。" : "资料已提交，平台正在进行人工审核。"}</p>{company.status === "active" && <Button variant="outline" className="mt-4 w-full gap-2" onClick={() => navigate(`/companies/${company.id}`)}>进入企业驾驶舱 <ArrowRight className="h-4 w-4" /></Button>}</CardContent></Card> })}</div>}
+          {companiesQuery.isLoading ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[1,2,3].map(item => <div key={item} className="h-52 animate-pulse rounded-2xl bg-white" />)}</div> : companiesQuery.isError ? <Card className="border-rose-100 bg-rose-50/50"><CardContent className="flex flex-col items-start gap-3 p-6"><p className="font-medium text-rose-900">暂时无法读取企业档案</p><p className="text-sm text-rose-700">请稍后重试；若问题持续，请联系平台服务人员。</p><Button variant="outline" onClick={() => companiesQuery.refetch()}>重新加载</Button></CardContent></Card> : companies.length === 0 ? <EmptyCompanies onAdd={() => setDialogOpen(true)} /> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{companies.map(company => { const meta = statusMeta[company.status]; return <Card key={company.id} className="client-enterprise-card transition-all"><CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><Building2 className="h-5 w-5" /></div><Badge variant="outline" className={meta.className}>{meta.label}</Badge></div><CardTitle className="mt-3 line-clamp-1 text-lg">{company.name}</CardTitle><CardDescription className="font-mono text-xs">{company.creditCode}</CardDescription></CardHeader><CardContent><Separator className="mb-4" /><p className="text-sm text-slate-600">{company.status === "active" ? "服务已开通，可进入驾驶舱查看财税服务信息。" : company.status === "rejected" ? company.rejectReason || "资料需要补充，请联系服务人员了解处理方式。" : "资料已提交，平台正在进行人工审核。"}</p>{company.status === "active" && <Button variant="outline" className="mt-4 w-full gap-2" onClick={() => navigate(`/companies/${company.id}`)}>进入企业驾驶舱 <ArrowRight className="h-4 w-4" /></Button>}</CardContent></Card> })}</div>}
         </section> : <BackofficeAccountNotice role={user?.role} onOpenManagement={() => navigate(managementPath)} />}
       </main>
       <EnterpriseApplicationDialog open={dialogOpen} onOpenChange={setDialogOpen} onSubmitted={() => companiesQuery.refetch()} />

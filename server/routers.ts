@@ -16,6 +16,7 @@ const servicePeriod = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "期间格式�
 const monetaryAmount = z.number().finite().nonnegative();
 const localAccountEmail = z.string().trim().email("请输入有效的邮箱地址").max(320).transform(value => value.toLowerCase());
 const backofficeUsername = z.string().trim().min(3, "后台账号至少 3 个字符").max(80).transform(value => value.toLowerCase());
+const loanAssessmentProvider = z.enum(["enterprise_credit", "personal_credit", "jellyfish_report"]);
 const employeeProfileInput = z.object({
   name: z.string().trim().min(1, "请输入员工姓名").max(80),
   jobTitle: z.string().trim().min(1, "请输入岗位").max(100),
@@ -163,6 +164,26 @@ export const appRouter = router({
         return { success: true } as const;
       }),
   }),
+  loanAssessments: router({
+    recordQueryOpen: clientProcedure
+      .input(z.object({ companyId: z.number().int().positive(), provider: loanAssessmentProvider, consent: z.literal(true) }))
+      .mutation(async ({ ctx, input }) => {
+        await db.createLoanAssessmentEvent({ companyId: input.companyId, userId: ctx.user.id, provider: input.provider, eventType: "query_opened" });
+        return { success: true } as const;
+      }),
+    recordFileReturned: clientProcedure
+      .input(z.object({ companyId: z.number().int().positive(), provider: loanAssessmentProvider, fileId: z.string().uuid(), consent: z.literal(true) }))
+      .mutation(async ({ ctx, input }) => {
+        await db.createLoanAssessmentEvent({ companyId: input.companyId, userId: ctx.user.id, provider: input.provider, eventType: "file_returned", fileId: input.fileId });
+        return { success: true } as const;
+      }),
+    listMine: clientProcedure
+      .input(z.object({ companyId: z.number().int().positive() }))
+      .query(({ ctx, input }) => db.listLoanAssessmentEventsForCompany(input.companyId, ctx.user.id)),
+    listForPlatform: superAdminProcedure
+      .input(z.object({ companyId: z.number().int().positive().optional() }).optional())
+      .query(({ input }) => db.listLoanAssessmentEventsForPlatform(input?.companyId)),
+  }),
   platform: router({
     listCompanies: superAdminProcedure.query(() => db.listCompaniesForPlatform()),
     listAgencies: superAdminProcedure.query(() => db.listAgenciesForPlatform()),
@@ -191,6 +212,43 @@ export const appRouter = router({
         await db.assignCompanyToAgency(input);
         return { success: true } as const;
       }),
+    tax: router({
+      listRecords: superAdminProcedure
+        .input(z.object({ companyId: z.number().int().positive() }))
+        .query(({ ctx, input }) => db.listTaxRecordsForCompany(input.companyId, ctx.user.id, true)),
+      listCostAdvices: superAdminProcedure
+        .input(z.object({ companyId: z.number().int().positive() }))
+        .query(({ ctx, input }) => db.listCostAdvicesForCompany(input.companyId, ctx.user.id, true)),
+      upsertRecord: superAdminProcedure
+        .input(z.object({
+          companyId: z.number().int().positive(),
+          period: servicePeriod,
+          taxType: z.string().trim().min(1).max(50),
+          income: monetaryAmount.optional(),
+          cost: monetaryAmount.optional(),
+          profit: z.number().finite().optional(),
+          taxPayable: monetaryAmount.optional(),
+          taxPaid: monetaryAmount.optional(),
+          remark: z.string().trim().max(2000).optional(),
+          status: z.enum(["draft", "submitted", "accepted", "rejected"]).default("submitted"),
+        }))
+        .mutation(async ({ input }) => {
+          await db.upsertTaxRecord(input);
+          return { success: true } as const;
+        }),
+      createCostAdvice: superAdminProcedure
+        .input(z.object({
+          companyId: z.number().int().positive(),
+          period: servicePeriod,
+          category: z.string().trim().min(1).max(100),
+          suggestedAmount: monetaryAmount,
+          reason: z.string().trim().min(1).max(2000),
+        }))
+        .mutation(async ({ ctx, input }) => {
+          await db.createCostAdvice({ ...input, createdByUserId: ctx.user.id });
+          return { success: true } as const;
+        }),
+    }),
   }),
   agency: router({
     getProfile: agencyProcedure.query(({ ctx }) => db.getAgencyForOwner(ctx.user.id)),
@@ -232,6 +290,12 @@ export const appRouter = router({
     listPublishedAnalyses: clientProcedure
       .input(z.object({ companyId: z.number().int().positive() }))
       .query(({ ctx, input }) => db.listPublishedDeclarationAnalyses(input.companyId, ctx.user.id, false)),
+    listPublishedHistory: clientProcedure
+      .input(z.object({ companyId: z.number().int().positive() }))
+      .query(({ ctx, input }) => db.listPublishedTaxServiceHistory(input.companyId, ctx.user.id, false)),
+    getPublishedHistoryDetail: clientProcedure
+      .input(z.object({ companyId: z.number().int().positive(), declarationFileId: z.number().int().positive() }))
+      .query(({ ctx, input }) => db.getPublishedTaxServiceHistoryDetail(input.companyId, input.declarationFileId, ctx.user.id, false)),
   }),
   contracts: router({
     list: clientProcedure.input(z.object({ companyId: z.number().int().positive() })).query(({ ctx, input }) => db.listBusinessContractsForCompany(ctx.user.id, input.companyId)),

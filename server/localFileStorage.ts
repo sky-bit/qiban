@@ -59,7 +59,7 @@ export function sanitizeOriginalFileName(fileName: string | undefined, mediaType
 }
 
 function assertSafeStorageKey(storageKey: string): void {
-  if (!/^(licenses|declarations|contracts|employee-contracts)\/[0-9a-f]{8}-[0-9a-f-]{27}\.(jpg|png|pdf)$/i.test(storageKey)) {
+  if (!/^(licenses|declarations|contracts|employee-contracts|loan-assessments)\/[0-9a-f]{8}-[0-9a-f-]{27}\.(jpg|png|pdf)$/i.test(storageKey)) {
     throw new Error("Invalid local storage key");
   }
 }
@@ -171,7 +171,7 @@ async function persistLocalContractDocument(input: {
   declaredMediaType?: string;
   content: Buffer;
   rootDirectory?: string;
-  namespace: "contracts" | "employee-contracts";
+  namespace: "contracts" | "employee-contracts" | "loan-assessments";
   documentLabel: string;
 }): Promise<PersistedLocalLicense> {
   const { content } = input;
@@ -212,6 +212,11 @@ export async function persistLocalBusinessContract(input: Omit<Parameters<typeof
 /** Stores a customer-owned employment agreement outside business-contract and agency namespaces. */
 export async function persistLocalEmployeeContract(input: Omit<Parameters<typeof persistLocalContractDocument>[0], "namespace" | "documentLabel">): Promise<PersistedLocalLicense> {
   return persistLocalContractDocument({ ...input, namespace: "employee-contracts", documentLabel: "员工合同文件" });
+}
+
+/** Stores a customer-returned credit-assessment document in its own private namespace. */
+export async function persistLocalLoanAssessment(input: Omit<Parameters<typeof persistLocalContractDocument>[0], "namespace" | "documentLabel">): Promise<PersistedLocalLicense> {
+  return persistLocalContractDocument({ ...input, namespace: "loan-assessments", documentLabel: "贷款评估回传文件" });
 }
 
 export async function readLocalBusinessLicense(

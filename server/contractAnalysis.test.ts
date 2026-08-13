@@ -37,4 +37,17 @@ describe("business contract analysis", () => {
     expect(result.message).toContain("暂时不可用");
     expect(result.disclaimer).toContain("不构成法律意见");
   });
+
+  it("uses the preferred document model and sends PDF content with a strict output schema", async () => {
+    mocks.invokeLLM.mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ confidence: 0.8, summary: "已提取付款条款。", riskLevel: "medium", keyTerms: [], riskPoints: [] }) } }] });
+    const result = await analyzeBusinessContract({ content: Buffer.from("%PDF-1.4 minimal"), mediaType: "application/pdf", contractTitle: "测试合同" });
+
+    expect(result.status).toBe("completed");
+    expect(mocks.invokeLLM).toHaveBeenCalledWith(expect.objectContaining({
+      model: "gemini-3-flash-preview",
+      maxTokens: 1800,
+      outputSchema: expect.objectContaining({ strict: true }),
+      messages: expect.arrayContaining([expect.objectContaining({ content: expect.arrayContaining([expect.objectContaining({ type: "file_url" })]) })]),
+    }));
+  });
 });

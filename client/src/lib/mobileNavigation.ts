@@ -1,5 +1,6 @@
 export const mobilePaths = {
   home: "/m",
+  taxHistory: "/m/tax-history",
   contracts: "/m/contracts",
   employees: "/m/employees",
 } as const;

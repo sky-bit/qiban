@@ -47,6 +47,7 @@ export const uploadedFiles = mysqlTable(
       "tax_declaration",
       "business_contract",
       "employee_contract",
+      "loan_assessment",
     ])
       .default("business_license")
       .notNull(),
@@ -99,6 +100,26 @@ export const backofficeAccounts = mysqlTable(
     uniqueIndex("backoffice_accounts_user_uq").on(table.userId),
     uniqueIndex("backoffice_accounts_username_uq").on(table.username),
     index("backoffice_accounts_status_idx").on(table.status),
+  ],
+);
+
+/** Enterprise-scoped audit trail for credit-query navigation and returned assessment files. */
+export const loanAssessmentEvents = mysqlTable(
+  "loan_assessment_events",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("companyId").notNull().references(() => companies.id),
+    userId: int("userId").notNull().references(() => users.id),
+    provider: mysqlEnum("provider", ["enterprise_credit", "personal_credit", "jellyfish_report"]).notNull(),
+    eventType: mysqlEnum("eventType", ["query_opened", "file_returned"]).notNull(),
+    consentVersion: varchar("consentVersion", { length: 40 }).notNull(),
+    fileId: varchar("fileId", { length: 36 }).references(() => uploadedFiles.id),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    index("loan_assessment_events_company_created_idx").on(table.companyId, table.createdAt),
+    index("loan_assessment_events_provider_created_idx").on(table.provider, table.createdAt),
+    index("loan_assessment_events_file_idx").on(table.fileId),
   ],
 );
 

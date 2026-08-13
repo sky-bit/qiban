@@ -36,6 +36,13 @@
       "when": 1786554731108,
       "tag": "0004_round_guardsmen",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1786638910019,
+      "tag": "0005_salty_loki",
+      "breakpoints": true
     }
   ]
 }

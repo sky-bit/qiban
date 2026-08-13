@@ -9,6 +9,7 @@ describe("mobile navigation boundary", () => {
 
   it("recognises H5 destinations without accepting PC routes", () => {
     expect(isMobileOnlyPath("/m/contracts")).toBe(true);
+    expect(isMobileOnlyPath("/m/tax-history")).toBe(true);
     expect(isMobileOnlyPath("/contracts")).toBe(false);
   });
 });
